@@ -174,7 +174,7 @@
 
     async function fetchMessages() {
       if (!ghToken) return;
-      const url = `https://github.com{GH_USERNAME}/${GH_REPO}/contents/${FILE_PATH}?t=${Date.now()}`;
+      const url = `https://workers.dev{GH_USERNAME}/${GH_REPO}/contents/${FILE_PATH}?t=${Date.now()}`;
       try {
         const res = await fetch(url, {
           headers: {
@@ -243,7 +243,7 @@
       });
 
       const updatedContent = btoa(unescape(encodeURIComponent(JSON.stringify(messageList))));
-      const url = `https://github.com{GH_USERNAME}/${GH_REPO}/contents/${FILE_PATH}`;
+      const url = `https://workers.dev{GH_USERNAME}/${GH_REPO}/contents/${FILE_PATH}`;
 
       const body = {
         message: "update",
