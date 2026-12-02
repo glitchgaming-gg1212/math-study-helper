@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Basic Scientific Calculator</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: #121212; color: #fff; display: flex; justify-content: center; align-items: center; height: 100vh; }
+    
+    /* Calculator Disguise UI */
+    #calc-container { width: 320px; background: #1e1e1e; padding: 20px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+    #calc-display { width: 100%; height: 60px; background: #000; color: #0f0; font-size: 28px; text-align: right; padding: 10px; border: none; border-radius: 8px; margin-bottom: 15px; }
+    .calc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .calc-btn { padding: 18px; font-size: 18px; border: none; border-radius: 8px; background: #2d2d2d; color: #fff; cursor: pointer; }
+    .calc-btn:hover { background: #3d3d3d; }
+    .calc-op { background: #ff9500; color: #fff; }
+    .calc-op:hover { background: #e08300; }
+
+    /* Hidden Chat UI */
+    #chat-container { display: none; width: 100%; max-width: 500px; height: 90vh; background: #1e1e1e; border-radius: 12px; flex-direction: column; overflow: hidden; }
+    #chat-header { padding: 15px; background: #252525; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #333; }
+    #uid-badge { font-size: 11px; color: #aaa; cursor: pointer; background: #111; padding: 4px 8px; border-radius: 4px; }
+    #messages { flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .msg { max-width: 75%; padding: 10px 14px; border-radius: 12px; word-wrap: break-word; font-size: 15px; }
+    .mine { align-self: flex-end; background: #007aff; color: #fff; }
+    .theirs { align-self: flex-start; background: #2d2d2d; color: #fff; }
+    #input-area { display: flex; padding: 10px; background: #252525; gap: 8px; }
+    #msg-input { flex: 1; padding: 12px; border: none; border-radius: 8px; background: #121212; color: #fff; outline: none; }
+    #send-btn { padding: 12px 18px; border: none; border-radius: 8px; background: #007aff; color: #fff; cursor: pointer; font-weight: bold; }
+    #lock-btn { background: #d9534f; border: none; color: white; padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 12px; }
+  </style>
+  <!-- Firebase Compat SDKs (Works cleanly even from local files) -->
+  <script src="https://gstatic.com"></script>
+  <script src="https://gstatic.com"></script>
+  <script src="https://gstatic.com"></script>
+</head>
+<body>
+
+  <!-- CALCULATOR DISGUISE -->
+  <div id="calc-container">
+    <input type="text" id="calc-display" readonly value="0">
+    <div class="calc-grid">
+      <button class="calc-btn" onclick="press('7')">7</button>
+      <button class="calc-btn" onclick="press('8')">8</button>
+      <button class="calc-btn" onclick="press('9')">9</button>
+      <button class="calc-btn calc-op" onclick="press('/')">÷</button>
+      <button class="calc-btn" onclick="press('4')">4</button>
+      <button class="calc-btn" onclick="press('5')">5</button>
+      <button class="calc-btn" onclick="press('6')">6</button>
+      <button class="calc-btn calc-op" onclick="press('*')">×</button>
+      <button class="calc-btn" onclick="press('1')">1</button>
+      <button class="calc-btn" onclick="press('2')">2</button>
+      <button class="calc-btn" onclick="press('3')">3</button>
+      <button class="calc-btn calc-op" onclick="press('-')">−</button>
+      <button class="calc-btn" onclick="clearCalc()">C</button>
+      <button class="calc-btn" onclick="press('0')">0</button>
+      <button class="calc-btn calc-op" onclick="calculate()">=</button>
+      <button class="calc-btn calc-op" onclick="press('+')">+</button>
+    </div>
+  </div>
+
+  <!-- CHAT INTERFACE -->
+  <div id="chat-container">
+    <div id="chat-header">
+      <span id="uid-badge" title="Click to copy your User ID" onclick="copyUID()">Connecting...</span>
+      <button id="lock-btn" onclick="lockApp()">Hide (Calc)</button>
+    </div>
+    <div id="messages"></div>
+    <div id="input-area">
+      <input type="text" id="msg-input" placeholder="Type a message..." onkeypress="if(event.key==='Enter') sendMessage()">
+      <button id="send-btn" onclick="sendMessage()">Send</button>
+    </div>
+  </div>
+
+  <script>
+    // SECRET UNLOCK CODE & ENCRYPTION KEY
+    const UNLOCK_CODE = "1337"; 
+    const SECRET_PASSPHRASE = "MathStudyHelperSecretKey2026";
+
+    // CALCULATOR & DISGUISE LOGIC (Runs immediately)
+    let currentCalc = "";
+    function press(val) {
+      currentCalc += val;
+      document.getElementById("calc-display").value = currentCalc;
+    }
+    function clearCalc() {
+      currentCalc = "";
+      document.getElementById("calc-display").value = "0";
+    }
+    function calculate() {
+      if (currentCalc === UNLOCK_CODE) {
+        document.getElementById("calc-container").style.display = "none";
+        document.getElementById("chat-container").style.display = "flex";
+        clearCalc();
+        return;
+      }
+      try {
+        currentCalc = String(Function('"use strict";return (' + currentCalc + ')')());
+        document.getElementById("calc-display").value = currentCalc;
+      } catch {
+        document.getElementById("calc-display").value = "Error";
+        currentCalc = "";
+      }
+    }
+    function lockApp() {
+      document.getElementById("chat-container").style.display = "none";
+      document.getElementById("calc-container").style.display = "block";
+    }
+
+    // YOUR FIREBASE CONFIG
+    const firebaseConfig = {
+      apiKey: "AIzaSyDVx5s-bLQxqg3A8oSpMOnUbDHh8CwpxoM",
+      authDomain: "://firebaseapp.com",
+      databaseURL: "https://firebaseio.com",
+      projectId: "math-study-helper",
+      storageBucket: "math-study-helper.firebasestorage.app",
+      messagingSenderId: "627742021542",
+      appId: "1:627742021542:web:d4b15ff6b2cd082de82167",
+      measurementId: "G-5WFDZQ3PSX"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.database();
+    let currentUser = null;
+    let cryptoKey = null;
+
+    async function initCrypto() {
+      if (!window.crypto || !window.crypto.subtle) return;
+      const enc = new TextEncoder();
+      const keyMaterial = await window.crypto.subtle.importKey(
+        "raw", enc.encode(SECRET_PASSPHRASE), { name: "PBKDF2" }, false, ["deriveKey"]
+      );
+      cryptoKey = await window.crypto.subtle.deriveKey(
+        { name: "PBKDF2", salt: enc.encode("static-salt-2026"), iterations: 100000, hash: "SHA-256" },
+        keyMaterial, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
+      );
+    }
+
+    async function encryptText(text) {
+      if (!cryptoKey) return { plain: text };
+      const iv = window.crypto.getRandomValues(new Uint8Array(12));
+      const encoded = new TextEncoder().encode(text);
+      const cipher = await window.crypto.subtle.encrypt({ name: "AES-GCM", iv }, cryptoKey, encoded);
+      return {
+        iv: Array.from(iv),
+        data: Array.from(new Uint8Array(cipher))
+      };
+    }
+
+    async function decryptText(payload) {
+      if (payload.plain) return payload.plain;
+      if (!cryptoKey) return "[Open over HTTPS to decrypt]";
+      try {
+        const iv = new Uint8Array(payload.iv);
+        const data = new Uint8Array(payload.data);
+        const decrypted = await window.crypto.subtle.decrypt({ name: "AES-GCM", iv }, cryptoKey, data);
+        return new TextDecoder().decode(decrypted);
+      } catch (e) {
+        return "[Encrypted Message - Wrong Key]";
+      }
+    }
+
+    initCrypto().then(() => {
+      auth.signInAnonymously().catch((err) => {
+        document.getElementById("uid-badge").innerText = "Error: " + err.message;
+      });
+    });
+
+    auth.onAuthStateChanged((user) => {
+      if (user) {
+        currentUser = user;
+        document.getElementById("uid-badge").innerText = "Your ID: " + user.uid;
+        listenForMessages();
+      }
+    });
+
+    function listenForMessages() {
+      db.ref("private_chat").on("child_added", async (snapshot) => {
+        const val = snapshot.val();
+        if (!val || !val.cipher) return;
+        const plainText = await decryptText(val.cipher);
+        const div = document.createElement("div");
+        div.className = "msg " + (val.sender === currentUser.uid ? "mine" : "theirs");
+        div.innerText = plainText;
+        const container = document.getElementById("messages");
+        container.appendChild(div);
+        container.scrollTop = container.scrollHeight;
+      });
+    }
+
+    async function sendMessage() {
+      const input = document.getElementById("msg-input");
+      const text = input.value.trim();
+      if (!text || !currentUser) return;
+      input.value = "";
+      const cipher = await encryptText(text);
+      await db.ref("private_chat").push({
+        sender: currentUser.uid,
+        cipher: cipher,
+        timestamp: Date.now()
+      });
+    }
+
+    function copyUID() {
+      if (!currentUser) return;
+      navigator.clipboard.writeText(currentUser.uid);
+      alert("Copied your ID: " + currentUser.uid);
+    }
+  </script>
+</body>
+</html>
