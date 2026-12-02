@@ -19,8 +19,11 @@
 
     /* Hidden Chat UI */
     #chat-container { display: none; width: 100%; max-width: 500px; height: 90vh; background: #1e1e1e; border-radius: 12px; flex-direction: column; overflow: hidden; }
-    #chat-header { padding: 15px; background: #252525; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #333; }
-    #status-badge { font-size: 12px; color: #0f0; background: #111; padding: 4px 8px; border-radius: 4px; }
+    #chat-header { padding: 12px 15px; background: #252525; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #333; gap: 8px; }
+    #status-badge { font-size: 12px; color: #aaa; background: #111; padding: 5px 8px; border-radius: 4px; }
+    #token-bar { display: none; padding: 10px; background: #2a1f00; border-bottom: 1px solid #553c00; gap: 6px; }
+    #token-input { flex: 1; padding: 8px; border: none; border-radius: 5px; background: #111; color: #fff; font-size: 12px; }
+    #save-token-btn { padding: 8px 12px; border: none; border-radius: 5px; background: #ff9500; color: #000; font-weight: bold; cursor: pointer; font-size: 12px; }
     #messages { flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
     .msg { max-width: 75%; padding: 10px 14px; border-radius: 12px; word-wrap: break-word; font-size: 15px; }
     .mine { align-self: flex-end; background: #007aff; color: #fff; }
@@ -28,7 +31,8 @@
     #input-area { display: flex; padding: 10px; background: #252525; gap: 8px; }
     #msg-input { flex: 1; padding: 12px; border: none; border-radius: 8px; background: #121212; color: #fff; outline: none; }
     #send-btn { padding: 12px 18px; border: none; border-radius: 8px; background: #007aff; color: #fff; cursor: pointer; font-weight: bold; }
-    #lock-btn { background: #d9534f; border: none; color: white; padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 12px; }
+    .header-btn { background: #333; border: none; color: white; padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 12px; }
+    #lock-btn { background: #d9534f; }
   </style>
 </head>
 <body>
@@ -59,8 +63,15 @@
   <!-- CHAT INTERFACE -->
   <div id="chat-container">
     <div id="chat-header">
-      <span id="status-badge">Ready (Direct Mode)</span>
-      <button id="lock-btn" onclick="lockApp()">Hide (Calc)</button>
+      <span id="status-badge">Waiting for key...</span>
+      <div>
+        <button class="header-btn" onclick="toggleTokenBar()">Key</button>
+        <button class="header-btn" id="lock-btn" onclick="lockApp()">Hide (Calc)</button>
+      </div>
+    </div>
+    <div id="token-bar">
+      <input type="password" id="token-input" placeholder="Paste github_pat_... token once">
+      <button id="save-token-btn" onclick="saveToken()">Save Key</button>
     </div>
     <div id="messages"></div>
     <div id="input-area">
@@ -68,25 +79,38 @@
       <button id="send-btn" onclick="sendMessage()">Send</button>
     </div>
   </div>
-
   <script>
-    // ==========================================
-    // YOUR SETTINGS
-    // ==========================================
-    const DB_URL = "https://firebaseio.com";
+    // CONFIGURED FOR YOUR ACCOUNT
+    const GH_USERNAME = "glitchgaming-gg1212";
+    const GH_REPO = "calc-history-store";
+    const FILE_PATH = "messages.json";
+
+    // YOUR UNLOCK CODE & ENCRYPTION KEY
     const UNLOCK_CODE = "1337";
-    // Secret room folder name (acts as your private password/lock)
-    const SECRET_ROOM = "room_99482_xK9pL2mQ"; 
     const SECRET_KEY = "MathStudyHelperSecretKey2026";
 
-    // Generate or load a random Device ID so your messages show on the right
+    let ghToken = localStorage.getItem("calc_gh_token") || "";
     let myDeviceId = localStorage.getItem("calc_device_id");
     if (!myDeviceId) {
       myDeviceId = "user_" + Math.random().toString(36).substring(2, 10);
       localStorage.setItem("calc_device_id", myDeviceId);
     }
 
-    // Simple XOR + Base64 Scrambler (Works offline & online with zero external libraries)
+    function toggleTokenBar() {
+      const bar = document.getElementById("token-bar");
+      bar.style.display = bar.style.display === "flex" ? "none" : "flex";
+    }
+
+    function saveToken() {
+      const val = document.getElementById("token-input").value.trim();
+      if (!val) return;
+      ghToken = val;
+      localStorage.setItem("calc_gh_token", ghToken);
+      document.getElementById("token-input").value = "";
+      document.getElementById("token-bar").style.display = "none";
+      fetchMessages();
+    }
+
     function scramble(text, key) {
       let result = "";
       for (let i = 0; i < text.length; i++) {
@@ -123,7 +147,11 @@
         document.getElementById("calc-container").style.display = "none";
         document.getElementById("chat-container").style.display = "flex";
         clearCalc();
-        fetchMessages();
+        if (!ghToken) {
+          document.getElementById("token-bar").style.display = "flex";
+        } else {
+          fetchMessages();
+        }
         return;
       }
       try {
@@ -139,77 +167,120 @@
       document.getElementById("calc-container").style.display = "block";
     }
 
-    // Direct REST API Messaging (Zero Google SDKs needed)
-    let renderedIds = new Set();
+    // GitHub API Storage Logic
+    let currentFileSha = null;
+    let messageList = [];
+    let renderedCount = 0;
 
     async function fetchMessages() {
+      if (!ghToken) return;
+      const url = `https://github.com{GH_USERNAME}/${GH_REPO}/contents/${FILE_PATH}?t=${Date.now()}`;
       try {
-        const res = await fetch(`${DB_URL}/${SECRET_ROOM}.json`);
+        const res = await fetch(url, {
+          headers: {
+            "Authorization": `Bearer ${ghToken}`,
+            "Accept": "application/vnd.github+json"
+          }
+        });
+
+        if (res.status === 404) {
+          document.getElementById("status-badge").innerText = "Connected (Ready)";
+          document.getElementById("status-badge").style.color = "#0f0";
+          return;
+        }
+
         if (!res.ok) {
-          document.getElementById("status-badge").innerText = "DB Error: " + res.status;
+          document.getElementById("status-badge").innerText = "Error: " + res.status;
           document.getElementById("status-badge").style.color = "#ff5555";
           return;
         }
+
+        const data = await res.json();
+        currentFileSha = data.sha;
+        const decodedJson = decodeURIComponent(escape(atob(data.content.replace(/\n/g, ""))));
+        messageList = JSON.parse(decodedJson);
+
         document.getElementById("status-badge").innerText = "Connected (Encrypted)";
         document.getElementById("status-badge").style.color = "#0f0";
-        
-        const data = await res.json();
-        if (!data) return;
 
-        const container = document.getElementById("messages");
-        let addedNew = false;
-
-        Object.keys(data).forEach((key) => {
-          if (renderedIds.has(key)) return;
-          renderedIds.add(key);
-          const msg = data[key];
-          if (!msg || !msg.text) return;
-
-          const div = document.createElement("div");
-          div.className = "msg " + (msg.sender === myDeviceId ? "mine" : "theirs");
-          div.innerText = unscramble(msg.text, SECRET_KEY);
-          container.appendChild(div);
-          addedNew = true;
-        });
-
-        if (addedNew) {
-          container.scrollTop = container.scrollHeight;
-        }
+        renderMessages();
       } catch (err) {
         document.getElementById("status-badge").innerText = "Network Blocked";
         document.getElementById("status-badge").style.color = "#ff5555";
       }
     }
 
+    function renderMessages() {
+      if (messageList.length === renderedCount) return;
+      const container = document.getElementById("messages");
+      container.innerHTML = "";
+      messageList.forEach((msg) => {
+        const div = document.createElement("div");
+        div.className = "msg " + (msg.sender === myDeviceId ? "mine" : "theirs");
+        div.innerText = unscramble(msg.text, SECRET_KEY);
+        container.appendChild(div);
+      });
+      renderedCount = messageList.length;
+      container.scrollTop = container.scrollHeight;
+    }
+
     async function sendMessage() {
+      if (!ghToken) {
+        document.getElementById("token-bar").style.display = "flex";
+        return;
+      }
       const input = document.getElementById("msg-input");
       const text = input.value.trim();
       if (!text) return;
       input.value = "";
 
-      const scrambled = scramble(text, SECRET_KEY);
+      await fetchMessages();
+
+      messageList.push({
+        sender: myDeviceId,
+        text: scramble(text, SECRET_KEY),
+        time: Date.now()
+      });
+
+      const updatedContent = btoa(unescape(encodeURIComponent(JSON.stringify(messageList))));
+      const url = `https://github.com{GH_USERNAME}/${GH_REPO}/contents/${FILE_PATH}`;
+
+      const body = {
+        message: "update",
+        content: updatedContent
+      };
+      if (currentFileSha) {
+        body.sha = currentFileSha;
+      }
+
       try {
-        await fetch(`${DB_URL}/${SECRET_ROOM}.json`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sender: myDeviceId,
-            text: scrambled,
-            time: Date.now()
-          })
+        const res = await fetch(url, {
+          method: "PUT",
+          headers: {
+            "Authorization": `Bearer ${ghToken}`,
+            "Accept": "application/vnd.github+json",
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(body)
         });
-        fetchMessages();
+
+        if (res.ok) {
+          const result = await res.json();
+          currentFileSha = result.content.sha;
+          renderMessages();
+        } else {
+          alert("Send failed (Status " + res.status + "). Check token permissions.");
+        }
       } catch (err) {
-        alert("Failed to send: " + err.message);
+        alert("Network error while sending.");
       }
     }
 
-    // Check for new messages every 2.5 seconds when chat is open
     setInterval(() => {
-      if (document.getElementById("chat-container").style.display === "flex") {
+      if (document.getElementById("chat-container").style.display === "flex" && ghToken) {
         fetchMessages();
       }
-    }, 2500);
+    }, 4000);
   </script>
 </body>
 </html>
