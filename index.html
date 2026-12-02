@@ -162,10 +162,14 @@
       }
     }
 
+    document.getElementById("uid-badge").innerText = "Starting crypto...";
     initCrypto().then(() => {
+      document.getElementById("uid-badge").innerText = "Signing in...";
       auth.signInAnonymously().catch((err) => {
-        document.getElementById("uid-badge").innerText = "Error: " + err.message;
+        document.getElementById("uid-badge").innerText = "Auth Error: " + err.code;
       });
+    }).catch((err) => {
+      document.getElementById("uid-badge").innerText = "Crypto Error: " + err.message;
     });
 
     auth.onAuthStateChanged((user) => {
