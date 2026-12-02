@@ -20,7 +20,7 @@
     /* Hidden Chat UI */
     #chat-container { display: none; width: 100%; max-width: 500px; height: 90vh; background: #1e1e1e; border-radius: 12px; flex-direction: column; overflow: hidden; }
     #chat-header { padding: 15px; background: #252525; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #333; }
-    #uid-badge { font-size: 11px; color: #aaa; cursor: pointer; background: #111; padding: 4px 8px; border-radius: 4px; }
+    #status-badge { font-size: 12px; color: #0f0; background: #111; padding: 4px 8px; border-radius: 4px; }
     #messages { flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
     .msg { max-width: 75%; padding: 10px 14px; border-radius: 12px; word-wrap: break-word; font-size: 15px; }
     .mine { align-self: flex-end; background: #007aff; color: #fff; }
@@ -30,10 +30,6 @@
     #send-btn { padding: 12px 18px; border: none; border-radius: 8px; background: #007aff; color: #fff; cursor: pointer; font-weight: bold; }
     #lock-btn { background: #d9534f; border: none; color: white; padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 12px; }
   </style>
-  <!-- Firebase Compat SDKs (Works cleanly even from local files) -->
-  <script src="https://gstatic.com"></script>
-  <script src="https://gstatic.com"></script>
-  <script src="https://gstatic.com"></script>
 </head>
 <body>
 
@@ -63,7 +59,7 @@
   <!-- CHAT INTERFACE -->
   <div id="chat-container">
     <div id="chat-header">
-      <span id="uid-badge" title="Click to copy your User ID" onclick="copyUID()">Connecting...</span>
+      <span id="status-badge">Ready (Direct Mode)</span>
       <button id="lock-btn" onclick="lockApp()">Hide (Calc)</button>
     </div>
     <div id="messages"></div>
@@ -74,11 +70,45 @@
   </div>
 
   <script>
-    // SECRET UNLOCK CODE & ENCRYPTION KEY
-    const UNLOCK_CODE = "1337"; 
-    const SECRET_PASSPHRASE = "MathStudyHelperSecretKey2026";
+    // ==========================================
+    // YOUR SETTINGS
+    // ==========================================
+    const DB_URL = "https://firebaseio.com";
+    const UNLOCK_CODE = "1337";
+    // Secret room folder name (acts as your private password/lock)
+    const SECRET_ROOM = "room_99482_xK9pL2mQ"; 
+    const SECRET_KEY = "MathStudyHelperSecretKey2026";
 
-    // CALCULATOR & DISGUISE LOGIC (Runs immediately)
+    // Generate or load a random Device ID so your messages show on the right
+    let myDeviceId = localStorage.getItem("calc_device_id");
+    if (!myDeviceId) {
+      myDeviceId = "user_" + Math.random().toString(36).substring(2, 10);
+      localStorage.setItem("calc_device_id", myDeviceId);
+    }
+
+    // Simple XOR + Base64 Scrambler (Works offline & online with zero external libraries)
+    function scramble(text, key) {
+      let result = "";
+      for (let i = 0; i < text.length; i++) {
+        result += String.fromCharCode(text.charCodeAt(i) ^ key.charCodeAt(i % key.length));
+      }
+      return btoa(unescape(encodeURIComponent(result)));
+    }
+
+    function unscramble(encoded, key) {
+      try {
+        let text = decodeURIComponent(escape(atob(encoded)));
+        let result = "";
+        for (let i = 0; i < text.length; i++) {
+          result += String.fromCharCode(text.charCodeAt(i) ^ key.charCodeAt(i % key.length));
+        }
+        return result;
+      } catch (e) {
+        return "[Encrypted]";
+      }
+    }
+
+    // Calculator Logic
     let currentCalc = "";
     function press(val) {
       currentCalc += val;
@@ -93,6 +123,7 @@
         document.getElementById("calc-container").style.display = "none";
         document.getElementById("chat-container").style.display = "flex";
         clearCalc();
+        fetchMessages();
         return;
       }
       try {
@@ -108,110 +139,77 @@
       document.getElementById("calc-container").style.display = "block";
     }
 
-    // YOUR FIREBASE CONFIG
-    const firebaseConfig = {
-      apiKey: "AIzaSyDVx5s-bLQxqg3A8oSpMOnUbDHh8CwpxoM",
-      authDomain: "://firebaseapp.com",
-      databaseURL: "https://firebaseio.com",
-      projectId: "math-study-helper",
-      storageBucket: "math-study-helper.firebasestorage.app",
-      messagingSenderId: "627742021542",
-      appId: "1:627742021542:web:d4b15ff6b2cd082de82167",
-      measurementId: "G-5WFDZQ3PSX"
-    };
+    // Direct REST API Messaging (Zero Google SDKs needed)
+    let renderedIds = new Set();
 
-    firebase.initializeApp(firebaseConfig);
-    const auth = firebase.auth();
-    const db = firebase.database();
-    let currentUser = null;
-    let cryptoKey = null;
-
-    async function initCrypto() {
-      if (!window.crypto || !window.crypto.subtle) return;
-      const enc = new TextEncoder();
-      const keyMaterial = await window.crypto.subtle.importKey(
-        "raw", enc.encode(SECRET_PASSPHRASE), { name: "PBKDF2" }, false, ["deriveKey"]
-      );
-      cryptoKey = await window.crypto.subtle.deriveKey(
-        { name: "PBKDF2", salt: enc.encode("static-salt-2026"), iterations: 100000, hash: "SHA-256" },
-        keyMaterial, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
-      );
-    }
-
-    async function encryptText(text) {
-      if (!cryptoKey) return { plain: text };
-      const iv = window.crypto.getRandomValues(new Uint8Array(12));
-      const encoded = new TextEncoder().encode(text);
-      const cipher = await window.crypto.subtle.encrypt({ name: "AES-GCM", iv }, cryptoKey, encoded);
-      return {
-        iv: Array.from(iv),
-        data: Array.from(new Uint8Array(cipher))
-      };
-    }
-
-    async function decryptText(payload) {
-      if (payload.plain) return payload.plain;
-      if (!cryptoKey) return "[Open over HTTPS to decrypt]";
+    async function fetchMessages() {
       try {
-        const iv = new Uint8Array(payload.iv);
-        const data = new Uint8Array(payload.data);
-        const decrypted = await window.crypto.subtle.decrypt({ name: "AES-GCM", iv }, cryptoKey, data);
-        return new TextDecoder().decode(decrypted);
-      } catch (e) {
-        return "[Encrypted Message - Wrong Key]";
-      }
-    }
+        const res = await fetch(`${DB_URL}/${SECRET_ROOM}.json`);
+        if (!res.ok) {
+          document.getElementById("status-badge").innerText = "DB Error: " + res.status;
+          document.getElementById("status-badge").style.color = "#ff5555";
+          return;
+        }
+        document.getElementById("status-badge").innerText = "Connected (Encrypted)";
+        document.getElementById("status-badge").style.color = "#0f0";
+        
+        const data = await res.json();
+        if (!data) return;
 
-    document.getElementById("uid-badge").innerText = "Starting crypto...";
-    initCrypto().then(() => {
-      document.getElementById("uid-badge").innerText = "Signing in...";
-      auth.signInAnonymously().catch((err) => {
-        document.getElementById("uid-badge").innerText = "Auth Error: " + err.code;
-      });
-    }).catch((err) => {
-      document.getElementById("uid-badge").innerText = "Crypto Error: " + err.message;
-    });
-
-    auth.onAuthStateChanged((user) => {
-      if (user) {
-        currentUser = user;
-        document.getElementById("uid-badge").innerText = "Your ID: " + user.uid;
-        listenForMessages();
-      }
-    });
-
-    function listenForMessages() {
-      db.ref("private_chat").on("child_added", async (snapshot) => {
-        const val = snapshot.val();
-        if (!val || !val.cipher) return;
-        const plainText = await decryptText(val.cipher);
-        const div = document.createElement("div");
-        div.className = "msg " + (val.sender === currentUser.uid ? "mine" : "theirs");
-        div.innerText = plainText;
         const container = document.getElementById("messages");
-        container.appendChild(div);
-        container.scrollTop = container.scrollHeight;
-      });
+        let addedNew = false;
+
+        Object.keys(data).forEach((key) => {
+          if (renderedIds.has(key)) return;
+          renderedIds.add(key);
+          const msg = data[key];
+          if (!msg || !msg.text) return;
+
+          const div = document.createElement("div");
+          div.className = "msg " + (msg.sender === myDeviceId ? "mine" : "theirs");
+          div.innerText = unscramble(msg.text, SECRET_KEY);
+          container.appendChild(div);
+          addedNew = true;
+        });
+
+        if (addedNew) {
+          container.scrollTop = container.scrollHeight;
+        }
+      } catch (err) {
+        document.getElementById("status-badge").innerText = "Network Blocked";
+        document.getElementById("status-badge").style.color = "#ff5555";
+      }
     }
 
     async function sendMessage() {
       const input = document.getElementById("msg-input");
       const text = input.value.trim();
-      if (!text || !currentUser) return;
+      if (!text) return;
       input.value = "";
-      const cipher = await encryptText(text);
-      await db.ref("private_chat").push({
-        sender: currentUser.uid,
-        cipher: cipher,
-        timestamp: Date.now()
-      });
+
+      const scrambled = scramble(text, SECRET_KEY);
+      try {
+        await fetch(`${DB_URL}/${SECRET_ROOM}.json`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sender: myDeviceId,
+            text: scrambled,
+            time: Date.now()
+          })
+        });
+        fetchMessages();
+      } catch (err) {
+        alert("Failed to send: " + err.message);
+      }
     }
 
-    function copyUID() {
-      if (!currentUser) return;
-      navigator.clipboard.writeText(currentUser.uid);
-      alert("Copied your ID: " + currentUser.uid);
-    }
+    // Check for new messages every 2.5 seconds when chat is open
+    setInterval(() => {
+      if (document.getElementById("chat-container").style.display === "flex") {
+        fetchMessages();
+      }
+    }, 2500);
   </script>
 </body>
 </html>
